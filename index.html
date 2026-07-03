@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Générateur de Repas Rapides</title>
+    <title>Générateur Ultra Repas (10 000 Plats)</title>
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f4f7f6;
+            background-color: #f0f4f8;
             color: #333;
-            max-width: 800px;
+            max-width: 900px;
             margin: 0 auto;
             padding: 20px;
         }
@@ -19,22 +19,267 @@
         }
         .step {
             background: white;
-            padding: 20px;
+            padding: 25px;
             border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
             margin-bottom: 20px;
         }
-        .hidden {
-            display: none;
-        }
+        .hidden { display: none; }
         button {
             background-color: #3498db;
             color: white;
             border: none;
-            padding: 10px 20px;
+            padding: 12px 24px;
             font-size: 16px;
             border-radius: 5px;
             cursor: pointer;
+            margin: 5px;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #2980b9; }
+        .btn-yes { background-color: #2ecc71; }
+        .btn-yes:hover { background-color: #27ae60; }
+        .btn-no { background-color: #e74c3c; }
+        .btn-no:hover { background-color: #c0392b; }
+        
+        .search-box {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 2px solid #3498db;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+        }
+        .grid-ingredients {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 5px;
+            background: #fafafa;
+        }
+        .ingr-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ingr-item.filtered-out {
+            display: none !important;
+        }
+        .ingredients-list {
+            background: #f9f9f9;
+            padding: 15px;
+            border-left: 4px solid #3498db;
+            margin-top: 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+
+    <h1>🍳 Planificateur Giga-Repas (10 000 Plats)</h1>
+
+    <div id="loading" class="step">
+        <h2>Chargement de la base de données...</h2>
+        <p>Veuillez patienter pendant le chargement des 10 000 plats du fichier JSON.</p>
+    </div>
+
+    <div id="step1" class="step hidden">
+        <h2>❌ Étape 1 : Ce que tu n'aimes pas</h2>
+        <p>Recherche et coche les ingrédients à bannir de tes repas :</p>
+        <input type="text" id="search-ingr" class="search-box" placeholder="🔍 Tape un ingrédient à chercher (ex: Tomates, Poulet, Fromage...)" oninput="filterIngredients()">
+        
+        <div id="disliked-ingredients-list" class="grid-ingredients">
+            </div>
+        <br>
+        <button onclick="goToStep2()">Valider mes choix</button>
+    </div>
+
+    <div id="step2" class="step hidden">
+        <h2>📅 Étape 2 : Durée du planning</h2>
+        <p>Pour combien de jours veux-tu planifier tes repas ?</p>
+        <input type="number" id="days-input" min="1" max="31" value="7" style="font-size: 16px; padding: 8px; width: 80px;">
+        <button onclick="startProposal()">Lancer la sélection</button>
+    </div>
+
+    <div id="step3" class="step hidden">
+        <h2>🤔 Étape 3 : Tu aimes ce plat ?</h2>
+        <h3 id="current-day-label">Jour 1</h3>
+        <div style="background: #f0f3f4; padding: 20px; border-radius: 5px;">
+            <h3 id="proposal-title" style="margin-top:0; color: #2c3e50; font-size: 20px;"></h3>
+            <strong>Ingrédients :</strong>
+            <div id="proposal-ingredients" class="ingredients-list"></div>
+        </div>
+        <br>
+        <div style="text-align: center;">
+            <button class="btn-yes" onclick="handleChoice(true)">👍 OUI, j'aime</button>
+            <button class="btn-no" onclick="handleChoice(false)">👎 NON, suivant</button>
+        </div>
+    </div>
+
+    <div id="step4" class="step hidden">
+        <h2>🎉 Étape 4 : Ton Planning Personnalisé</h2>
+        <table id="planning-table">
+            <thead>
+                <tr>
+                    <th>Jour</th>
+                    <th>Plat</th>
+                    <th>Ingrédients</th>
+                </tr>
+            </thead>
+            <tbody id="planning-body">
+                </tbody>
+        </table>
+        <br>
+        <button onclick="location.reload()">Recommencer un planning</button>
+    </div>
+
+    <script>
+        let baseRepas = [];
+        let tousLesIngredients = [];
+        let ingredientsDetestes = [];
+        let repasFiltres = [];
+        let nbJours = 7;
+        let planningFinal = [];
+        let indexRepasActuel = 0;
+        let jourActuel = 1;
+
+        // Charger le fichier JSON externe
+        fetch('repas.json')
+            .then(response => response.json())
+            .then(data => {
+                baseRepas = data;
+                // Extraire la liste unique des ingrédients
+                const setIngredients = new Set();
+                baseRepas.forEach(r => r.ingr.forEach(ing => setIngredients.add(ing)));
+                tousLesIngredients = [...setIngredients].sort();
+
+                // Générer l'affichage de la liste
+                generateIngredientsHTML();
+
+                // Passer à l'affichage
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('step1').classList.remove('hidden');
+            })
+            .catch(error => {
+                alert("Erreur : Assure-toi d'exécuter un serveur local (Live Server) ou d'avoir placé repas.json dans le même dossier !");
+                console.error(error);
+            });
+
+        function generateIngredientsHTML() {
+            const divIngredients = document.getElementById('disliked-ingredients-list');
+            divIngredients.innerHTML = '';
+            tousLesIngredients.forEach(ing => {
+                const label = document.createElement('label');
+                label.className = 'ingr-item';
+                label.innerHTML = `<input type="checkbox" value="${ing}"> <span>${ing}</span>`;
+                divIngredients.appendChild(label);
+            });
+        }
+
+        // Système de barre de recherche pour les ingrédients
+        function filterIngredients() {
+            const query = document.getElementById('search-ingr').value.toLowerCase();
+            const items = document.querySelectorAll('.ingr-item');
+            
+            items.forEach(item => {
+                const text = item.querySelector('span').innerText.toLowerCase();
+                if (text.includes(query)) {
+                    item.classList.remove('filtered-out');
+                } else {
+                    item.classList.add('filtered-out');
+                }
+            });
+        }
+
+        function goToStep2() {
+            const checkboxes = document.querySelectorAll('#disliked-ingredients-list input:checked');
+            ingredientsDetestes = Array.from(checkboxes).map(cb => cb.value);
+            
+            // Filtrer les 10 000 repas
+            repasFiltres = baseRepas.filter(repas => 
+                !repas.ingr.some(ing => ingredientsDetestes.includes(ing))
+            );
+
+            // Mélanger aléatoirement
+            repasFiltres.sort(() => Math.random() - 0.5);
+
+            document.getElementById('step1').classList.add('hidden');
+            document.getElementById('step2').classList.remove('hidden');
+        }
+
+        function startProposal() {
+            nbJours = parseInt(document.getElementById('days-input').value);
+            if(repasFiltres.length < nbJours) {
+                alert(`Il n'y a pas assez de plats restants (${repasFiltres.length}) pour faire ${nbJours} jours. Décoche des ingrédients !`);
+                return;
+            }
+            document.getElementById('step2').classList.add('hidden');
+            document.getElementById('step3').classList.remove('hidden');
+            showProposal();
+        }
+
+        function showProposal() {
+            if (jourActuel > nbJours) {
+                showFinalPlanning();
+                return;
+            }
+            if (indexRepasActuel >= repasFiltres.length) {
+                alert("Plus de plats disponibles pour tes critères.");
+                showFinalPlanning();
+                return;
+            }
+
+            document.getElementById('current-day-label').innerText = `Jour ${jourActuel} sur ${nbJours}`;
+            const platPropose = repasFiltres[indexRepasActuel];
+            document.getElementById('proposal-title').innerText = platPropose.nom;
+            document.getElementById('proposal-ingredients').innerText = platPropose.ingr.join(', ');
+        }
+
+        function handleChoice(isAccepted) {
+            if (isAccepted) {
+                planningFinal.push({
+                    jour: `Jour ${jourActuel}`,
+                    nom: repasFiltres[indexRepasActuel].nom,
+                    ingr: repasFiltres[indexRepasActuel].ingr.join(', ')
+                });
+                jourActuel++;
+            }
+            indexRepasActuel++;
+            showProposal();
+        }
+
+        function showFinalPlanning() {
+            document.getElementById('step3').classList.add('hidden');
+            document.getElementById('step4').classList.remove('hidden');
+
+            const tbody = document.getElementById('planning-body');
+            tbody.innerHTML = '';
+            planningFinal.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td><b>${item.jour}</b></td><td>${item.nom}</td><td><small>${item.ingr}</small></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
+cursor: pointer;
             margin: 5px;
             transition: background 0.2s;
         }
