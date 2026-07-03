@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Repas Rapides</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .step {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .hidden {
+            display: none;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .btn-yes { background-color: #2ecc71; }
+        .btn-yes:hover { background-color: #27ae60; }
+        .btn-no { background-color: #e74c3c; }
+        .btn-no:hover { background-color: #c0392b; }
+        
+        .ingredients-list {
+            background: #f9f9f9;
+            padding: 10px;
+            border-left: 4px solid #3498db;
+            margin-top: 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+
+    <h1>Mon Planificateur de Repas Rapides 🍳</h1>
+
+    <div id="step1" class="step">
+        <h2>❌ Étape 1 : Ce que tu n'aimes pas</h2>
+        <p>Coche les ingrédients que tu veux bannir de tes repas :</p>
+        <div id="disliked-ingredients-list">
+            </div>
+        <br>
+        <button onclick="goToStep2()">Valider mes goûts</button>
+    </div>
+
+    <div id="step2" class="step hidden">
+        <h2>📅 Étape 2 : Durée du planning</h2>
+        <p>Pour combien de jours veux-tu planifier tes repas ?</p>
+        <input type="number" id="days-input" min="1" max="14" value="7" style="font-size: 16px; padding: 5px; width: 60px;">
+        <button onclick="startProposal()">Lancer la sélection</button>
+    </div>
+
+    <div id="step3" class="step hidden">
+        <h2>🤔 Étape 3 : Tu aimes ce plat ?</h2>
+        <h3 id="current-day-label">Jour 1</h3>
+        <div style="background: #f0f3f4; padding: 15px; border-radius: 5px;">
+            <h3 id="proposal-title" style="margin-top:0;"></h3>
+            <strong>Ingrédients nécessaires :</strong>
+            <div id="proposal-ingredients" class="ingredients-list"></div>
+        </div>
+        <br>
+        <div style="text-align: center;">
+            <button class="btn-yes" onclick="handleChoice(true)">👍 OUI, j'aime</button>
+            <button class="btn-no" onclick="handleChoice(false)">👎 NON, suivant</button>
+        </div>
+    </div>
+
+    <div id="step4" class="step hidden">
+        <h2>🎉 Étape 4 : Ton Planning de la semaine</h2>
+        <table id="planning-table">
+            <thead>
+                <tr>
+                    <th>Jour</th>
+                    <th>Plat</th>
+                    <th>Ingrédients</th>
+                </tr>
+            </thead>
+            <tbody id="planning-body">
+                </tbody>
+        </table>
+        <br>
+        <button onclick="location.reload()">Recommencer un planning</button>
+    </div>
+
+    <script>
+        // Une base énorme de 50 plats rapides (facilement extensible)
+        const baseRepas = [
+            { nom: "Pâtes à la carbonara express", ingr: ["Pâtes", "Lardons", "Crème fraîche", "Œuf", "Parmeasn"] },
+            { nom: "Omelette aux champignons et fromage", ingr: ["Œufs", "Champignons", "Fromage râpé", "Beurre"] },
+            { nom: "Wrap poulet avocat", ingr: ["Galettes de wrap", "Blanc de poulet", "Avocat", "Tomate", "Sauce blanche"] },
+            { nom: "Riz sauté aux légumes et sauce soja", ingr: ["Riz", "Petits pois", "Carottes", "Œuf", "Sauce soja"] },
+            { nom: "Croque-monsieur classique", ingr: ["Pain de mie", "Jambon", "Emmental", "Beurre"] },
+            { nom: "Salade de tomates, mozzarella et pesto", ingr: ["Tomates", "Mozzarella", "Pesto", "Huile d'olive"] },
+            { nom: "Galette bretonne complète", ingr: ["Galette de sarrasin", "Œuf", "Jambon", "Fromage râpé"] },
+            { nom: "Noodles instantanées améliorées", ingr: ["Nouilles", "Œuf dur", "Ciboulette", "Crevettes"] },
+            { nom: "Panini chèvre miel", ingr: ["Pain panini", "Bûche de chèvre", "Miel", "Noix"] },
+            { nom: "Salade de pâtes au thon", ingr: ["Pâtes", "Thon en boîte", "Maïs", "Mayonnaise", "Tomates"] },
+            { nom: "Quesadillas au fromage et piments", ingr: ["Tortillas", "Fromage cheddar", "Piments", "Oignons"] },
+            { nom: "Steak haché et purée", ingr: ["Steak haché", "Pommes de terre", "Lait", "Beurre"] },
+            { nom: "Purée de pois cassés et saucisse", ingr: ["Pois cassés", "Saucisses de Strasbourg"] },
+            { nom: "Salade César rapide", ingr: ["Salade romaine", "Poulet pané", "Croûtons", "Sauce César", "Parmesan"] },
+            { nom: "Toast avocat et œuf au plat", ingr: ["Pain de campagne", "Avocat", "Œuf", "Piment doux"] },
+            { nom: "Gnocchis poêlés au beurre de sauge", ingr: ["Gnocchis", "Beurre", "Sauge", "Parmesan"] },
+            { nom: "Poisson pané et riz au citron", ingr: ["Poisson pané", "Riz", "Citron", "Beurre"] },
+            { nom: "Cordon bleu et coquillettes", ingr: ["Cordon bleu", "Coquillettes", "Beurre"] },
+            { nom: "Chili con carne express", ingr: ["Viande hachée", "Haricots rouges", "Sauce tomate", "Épices chili"] },
+            { nom: "Burrito végétarien", ingr: ["Tortilla", "Haricots rouges", "Riz", "Avocat", "Salsa"] },
+            { nom: "Spaghetti bolognaise rapide", ingr: ["Spaghetti", "Viande hachée", "Sauce tomate", "Oignon"] },
+            { nom: "Pizza pita Margarita", ingr: ["Pain pita", "Sauce tomate", "Mozzarella", "Origan"] },
+            { nom: "Soupe de tomates et grilled cheese", ingr: ["Soupe de tomate", "Pain de mie", "Cheddar"] },
+            { nom: "Sauté de porc au caramel", ingr: ["Porc", "Sucre", "Sauce soja", "Riz"] },
+            { nom: "Hot dog maison", ingr: ["Pain à hot dog", "Saucisse", "Moutarde", "Ketchup", "Oignons frits"] },
+            { nom: "Salade grecque fraîche", ingr: ["Concombre", "Tomates", "Féta", "Olives noires", "Huile d'olive"] },
+            { nom: "Wok de bœuf aux oignons", ingr: ["Bœuf effiloché", "Oignons", "Sauce soja", "Nouilles"] },
+            { nom: "Tartine savoyarde", ingr: ["Pain", "Reblochon", "Lardons", "Oignons"] },
+            { nom: "Taboulé express au poulet", ingr: ["Couscous", "Tomate", "Concombre", "Menthe", "Poulet"] },
+            { nom: "Œufs brouillés au saumon fumé", ingr: ["Œufs", "Saumon fumé", "Crème fraîche", "Aneth"] },
+            { nom: "Curry de pois chiches rapide", ingr: ["Pois chiches", "Lait de coco", "Curry en poudre", "Riz"] },
+            { nom: "Bagel saumon crème", ingr: ["Bagel", "Fromage à tartiner", "Saumon fumé", "Aneth"] },
+            { nom: "Pâtes au thon et à la tomate", ingr: ["Pâtes", "Thon en boîte", "Sauce tomate", "Ail"] },
+            { nom: "Ravioles du Dauphiné au bouillon", ingr: ["Ravioles", "Bouillon de poule", "Parmesan"] },
+            { nom: "Club sandwich jambon fromage", ingr: ["Pain de mie", "Jambon", "Fromage", "Salade", "Mayonnaise"] },
+            { nom: "Chakchouka express", ingr: ["Œufs", "Sauce tomate", "Poivrons", "Oignons", "Épices"] },
+            { nom: "Salade de lentilles au saumon", ingr: ["Lentilles en boîte", "Saumon fumé", "Échalote", "Vinaigrette"] },
+            { nom: "Escalope de poulet à la crème", ingr: ["Escalope de poulet", "Crème fraîche", "Champignons"] },
+            { nom: "Pâtes au pesto et pignons", ingr: ["Pâtes", "Pesto vert", "Pignons de pin", "Parmesan"] },
+            { nom: "Nuggets de poulet et frites", ingr: ["Nuggets", "Frites", "Sauce barbecue"] },
+            { nom: "Poêlée de légumes et tofu sauté", ingr: ["Tofu", "Légumes surgelés variés", "Sauce soja"] },
+            { nom: "Makis express à l'avocat", ingr: ["Feuilles d'algue", "Riz vinaigré", "Avocat"] },
+            { nom: "Risotto express aux champignons", ingr: ["Riz à risotto", "Champignons", "Bouillon", "Crème"] },
+            { nom: "Bruschetta tomate basilic", ingr: ["Pain de campagne", "Tomates", "Basilic", "Ail", "Huile d'olive"] },
+            { nom: "Saucisse purée classique", ingr: ["Saucisses", "Purée de pommes de terre"] },
+            { nom: "Salade de pommes de terre au hareng", ingr: ["Pommes de terre", "Hareng fumé", "Oignons", "Huile"] },
+            { nom: "Tortellini sauce tomate et fromage", ingr: ["Tortellini", "Sauce tomate", "Fromage râpé"] },
+            { nom: "Flan de légumes rapide", ingr: ["Œufs", "Lait", "Légumes en boîte", "Fromage"] },
+            { nom: "Croque-madame", ingr: ["Pain de mie", "Jambon", "Fromage", "Œuf au plat au-dessus"] },
+            { nom: "Sauté de crevettes à l'ail", ingr: ["Crevettes", "Ail", "Persil", "Riz"] }
+        ];
+
+        // Extraire automatiquement tous les ingrédients uniques pour l'étape 1
+        const tousLesIngredients = [...new Set(baseRepas.flatMap(r => r.ingr))].sort();
+        
+        let ingredientsDetestes = [];
+        let repasFiltres = [];
+        let nbJours = 7;
+        let planningFinal = [];
+        let indexRepasActuel = 0;
+        let jourActuel = 1;
+
+        // Générer la liste des ingrédients à cocher
+        const divIngredients = document.getElementById('disliked-ingredients-list');
+        tousLesIngredients.forEach(ing => {
+            const label = document.createElement('label');
+            label.style.display = 'inline-block';
+            label.style.width = '240px';
+            label.style.margin = '5px';
+            label.innerHTML = `<input type="checkbox" value="${ing}"> ${ing}`;
+            divIngredients.appendChild(label);
+        });
+
+        function goToStep2() {
+            const checkboxes = divIngredients.querySelectorAll('input:checked');
+            ingredientsDetestes = Array.from(checkboxes).map(cb => cb.value);
+            
+            // Filtrer les repas : on garde ceux qui ne contiennent AUCUN ingrédient détesté
+            repasFiltres = baseRepas.filter(repas => 
+                !repas.ingr.some(ing => ingredientsDetestes.includes(ing))
+            );
+
+            // Mélanger les repas filtrés pour avoir de l'aléatoire
+            repasFiltres.sort(() => Math.random() - 0.5);
+
+            document.getElementById('step1').classList.add('hidden');
+            document.getElementById('step2').classList.remove('hidden');
+        }
+
+        function startProposal() {
+            nbJours = parseInt(document.getElementById('days-input').value);
+            if(repasFiltres.length < nbJours) {
+                alert(`Il n'y a pas assez de plats restants (${repasFiltres.length}) pour faire ${nbJours} jours. Décoche des ingrédients que tu n'aimes pas !`);
+                return;
+            }
+            document.getElementById('step2').classList.add('hidden');
+            document.getElementById('step3').classList.remove('hidden');
+            showProposal();
+        }
+
+        function showProposal() {
+            if (jourActuel > nbJours) {
+                showFinalPlanning();
+                return;
+            }
+            if (indexRepasActuel >= repasFiltres.length) {
+                alert("Oups ! On a fait le tour de tous les plats disponibles. On affiche le planning actuel.");
+                showFinalPlanning();
+                return;
+            }
+
+            document.getElementById('current-day-label').innerText = `Jour ${jourActuel} sur ${nbJours}`;
+            const platPropose = repasFiltres[indexRepasActuel];
+            document.getElementById('proposal-title').innerText = platPropose.nom;
+            document.getElementById('proposal-ingredients').innerText = platPropose.ingr.join(', ');
+        }
+
+        function handleChoice(isAccepted) {
+            if (isAccepted) {
+                planningFinal.push({
+                    jour: `Jour ${jourActuel}`,
+                    nom: repasFiltres[indexRepasActuel].nom,
+                    ingr: repasFiltres[indexRepasActuel].ingr.join(', ')
+                });
+                jourActuel++;
+            }
+            // Dans tous les cas, on passe au plat suivant de la liste
+            indexRepasActuel++;
+            showProposal();
+        }
+
+        function showFinalPlanning() {
+            document.getElementById('step3').classList.add('hidden');
+            document.getElementById('step4').classList.remove('hidden');
+
+            const tbody = document.getElementById('planning-body');
+            tbody.innerHTML = '';
+            planningFinal.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td><b>${item.jour}</b></td><td>${item.nom}</td><td><small>${item.ingr}</small></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
